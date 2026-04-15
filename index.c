@@ -77,10 +77,10 @@ int index_status(const Index *index) {
     // Note: A true Git implementation deeply diffs against the HEAD tree here. 
     // For this lab, displaying indexed files represents the staging intent.
     for (int i = 0; i < index->count; i++) {
-        printf("  staged:     %s\n", index->entries[i].path);
+        printf("    new file:   %s\n", index->entries[i].path);
         staged_count++;
     }
-    if (staged_count == 0) printf("  (nothing to show)\n");
+    if (staged_count == 0) printf("    (nothing to show)\n");
     printf("\n");
 
     printf("Unstaged changes:\n");
@@ -88,17 +88,17 @@ int index_status(const Index *index) {
     for (int i = 0; i < index->count; i++) {
         struct stat st;
         if (stat(index->entries[i].path, &st) != 0) {
-            printf("  deleted:    %s\n", index->entries[i].path);
+            printf("    deleted:    %s\n", index->entries[i].path);
             unstaged_count++;
         } else {
             // Fast diff: check metadata instead of re-hashing file content
             if (st.st_mtime != (time_t)index->entries[i].mtime_sec || st.st_size != (off_t)index->entries[i].size) {
-                printf("  modified:   %s\n", index->entries[i].path);
+                printf("    modified:   %s\n", index->entries[i].path);
                 unstaged_count++;
             }
         }
     }
-    if (unstaged_count == 0) printf("  (nothing to show)\n");
+    if (unstaged_count == 0) printf("    (nothing to show)\n");
     printf("\n");
 
     printf("Untracked files:\n");
@@ -126,14 +126,14 @@ int index_status(const Index *index) {
                 struct stat st;
                 stat(ent->d_name, &st);
                 if (S_ISREG(st.st_mode)) { // Only list regular files for simplicity
-                    printf("  untracked:  %s\n", ent->d_name);
+                    printf("    %s\n", ent->d_name);
                     untracked_count++;
                 }
             }
         }
         closedir(dir);
     }
-    if (untracked_count == 0) printf("  (nothing to show)\n");
+    if (untracked_count == 0) printf("    (nothing to show)\n");
     printf("\n");
 
     return 0;
