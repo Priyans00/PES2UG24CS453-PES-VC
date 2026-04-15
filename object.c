@@ -21,11 +21,17 @@
 #ifdef _WIN32
 #include <io.h>
 #define fsync _commit
+#ifndef O_BINARY
+#define O_BINARY _O_BINARY
+#endif
 static int mkdir_mode(const char *path, int mode) {
     (void)mode;
     return mkdir(path);
 }
 #else
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
 static int mkdir_mode(const char *path, int mode) {
     return mkdir(path, mode);
 }
@@ -147,7 +153,7 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
     char tmp_path[512];
     snprintf(tmp_path, sizeof(tmp_path), "%s/.tmp-%ld-%u", shard_dir, (long)getpid(), (unsigned)rand());
 
-    int fd = open(tmp_path, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    int fd = open(tmp_path, O_CREAT | O_WRONLY | O_TRUNC | O_BINARY, 0644);
     if (fd < 0) {
         free(full);
         return -1;
