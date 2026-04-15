@@ -10,6 +10,7 @@
 //   "100644 hello.txt\0" followed by 32 raw bytes of SHA-256
 
 #include "tree.h"
+#include "index.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +26,38 @@
 #define MODE_FILE      0100644
 #define MODE_EXEC      0100755
 #define MODE_DIR       0040000
+
+// Forward declaration from object store module.
+int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out);
+
+typedef struct PathNode {
+    char name[256];
+    int is_file;
+    uint32_t mode;
+    ObjectID hash;
+    struct PathNode *children;
+    struct PathNode *next;
+} PathNode;
+
+static PathNode *node_find_child(PathNode *parent, const char *name) {
+    for (PathNode *n = parent->children; n; n = n->next) {
+        if (strcmp(n->name, name) == 0) return n;
+    }
+    return NULL;
+}
+
+static PathNode *node_get_or_create_child(PathNode *parent, const char *name, int is_file) {
+    PathNode *existing = node_find_child(parent, name);
+    if (existing) return existing;
+
+    PathNode *n = calloc(1, sizeof(PathNode));
+    if (!n) return NULL;
+    strncpy(n->name, name, sizeof(n->name) - 1);
+    n->is_file = is_file;
+    n->next = parent->children;
+    parent->children = n;
+    return n;
+}
 
 // ─── PROVIDED ───────────────────────────────────────────────────────────────
 
