@@ -117,8 +117,17 @@ int commit_walk(commit_walk_fn callback, void *ctx) {
         size_t raw_len;
         if (object_read(&id, &type, &raw, &raw_len) != 0) return -1;
 
+        char *text = malloc(raw_len + 1);
+        if (!text) {
+            free(raw);
+            return -1;
+        }
+        memcpy(text, raw, raw_len);
+        text[raw_len] = '\0';
+
         Commit c;
-        int rc = commit_parse(raw, raw_len, &c);
+        int rc = commit_parse(text, raw_len, &c);
+        free(text);
         free(raw);
         if (rc != 0) return -1;
 
