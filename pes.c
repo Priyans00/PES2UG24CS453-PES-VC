@@ -1,6 +1,129 @@
 #include "pes.h"
+#include "index.h"
+#include "commit.h"
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
+#include <errno.h>
+#include <sys/stat.h>
+
+// Forward declarations from object/tree modules.
+int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out);
+int object_read(const ObjectID *id, ObjectType *type_out, void **data_out, size_t *len_out);
+
+// Phase 5 APIs are analysis-only in this repository; provide stubs so current phases link.
+int branch_create(const char *name) { (void)name; return -1; }
+int branch_delete(const char *name) { (void)name; return -1; }
+void branch_list(void) { fprintf(stderr, "error: branch command not implemented in this lab phase\n"); }
+int checkout(const char *target) { (void)target; return -1; }
+
+static int ensure_dir(const char *path) {
+#ifdef _WIN32
+    if (mkdir(path) == 0) return 0;
+#else
+    if (mkdir(path, 0755) == 0) return 0;
+#endif
+    if (errno == EEXIST) return 0;
+    return -1;
+}
+
+void cmd_init(void) {
+    if (ensure_dir(PES_DIR) != 0 || ensure_dir(OBJECTS_DIR) != 0 ||
+        ensure_dir(".pes/refs") != 0 || ensure_dir(REFS_DIR) != 0) {
+        fprintf(stderr, "error: failed to initialize repository\n");
+        return;
+    }
+
+    FILE *head = fopen(HEAD_FILE, "w");
+    if (!head) {
+        fprintf(stderr, "error: failed to write HEAD\n");
+        return;
+    }
+    fprintf(head, "ref: refs/heads/main\n");
+    fclose(head);
+
+    FILE *main_ref = fopen(".pes/refs/heads/main", "a");
+    if (main_ref) fclose(main_ref);
+
+    printf("Initialized empty PES repository in .pes\n");
+}
+
+void cmd_add(int argc, char *argv[]) {
+    if (argc < 3) {
+        fprintf(stderr, "Usage: pes add <file>...\n");
+        return;
+    }
+
+    Index index;
+    if (index_load(&index) != 0) {
+        fprintf(stderr, "error: failed to load index\n");
+        return;
+    }
+
+    int ok = 1;
+    for (int i = 2; i < argc; i++) {
+        if (index_add(&index, argv[i]) != 0) {
+            fprintf(stderr, "error: failed to add '%s'\n", argv[i]);
+            ok = 0;
+        }
+    }
+
+    if (ok && index_save(&index) == 0) {
+        printf("Added %d file(s) to index\n", argc - 2);
+    } else if (ok) {
+        fprintf(stderr, "error: failed to save index\n");
+    }
+}
+
+void cmd_status(void) {
+    Index index;
+    if (index_load(&index) != 0) {
+        fprintf(stderr, "error: failed to load index\n");
+        return;
+    }
+    index_status(&index);
+}
+
+void cmd_commit(int argc, char *argv[]) {
+    const char *message = NULL;
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "-m") == 0 && i + 1 < argc) {
+            message = argv[i + 1];
+            break;
+        }
+    }
+
+    if (!message || message[0] == '\0') {
+        fprintf(stderr, "error: commit requires a message (-m \"message\")\n");
+        return;
+    }
+
+    ObjectID commit_id;
+    if (commit_create(message, &commit_id) != 0) {
+        fprintf(stderr, "error: commit failed\n");
+        return;
+    }
+
+    char hex[HASH_HEX_SIZE + 1];
+    hash_to_hex(&commit_id, hex);
+    printf("Committed: %.12s... %s\n", hex, message);
+}
+
+static void print_log_entry(const ObjectID *id, const Commit *commit, void *ctx) {
+    (void)ctx;
+    char hex[HASH_HEX_SIZE + 1];
+    hash_to_hex(id, hex);
+    printf("commit %s\n", hex);
+    printf("Author: %s\n", commit->author);
+    printf("Date:   %llu\n\n", (unsigned long long)commit->timestamp);
+    printf("    %s\n\n", commit->message);
+}
+
+void cmd_log(void) {
+    if (commit_walk(print_log_entry, NULL) != 0) {
+        fprintf(stderr, "No commits yet.\n");
+    }
+}
 
 // ─── PROVIDED: Phase 5 Command Wrappers ─────────────────────────────────────
 

@@ -2,6 +2,12 @@ CC = gcc
 CFLAGS = -Wall -Wextra -O2
 LDFLAGS = -lcrypto
 
+ifeq ($(OS),Windows_NT)
+CLEAN_CMD = powershell -NoProfile -Command "$$ErrorActionPreference='SilentlyContinue'; Remove-Item -Force pes,test_objects,test_tree,object.o,tree.o,index.o,commit.o,pes.o,test_objects.o,test_tree.o; Remove-Item -Recurse -Force .pes; exit 0"
+else
+CLEAN_CMD = rm -f pes test_objects test_tree $(OBJS) test_objects.o test_tree.o; rm -rf .pes
+endif
+
 # ─── Main binary ─────────────────────────────────────────────────────────────
 
 SRCS = object.c tree.c index.c commit.c pes.c
@@ -28,8 +34,7 @@ test_tree: test_tree.o object.o tree.o
 all: pes test_objects test_tree
 
 clean:
-	rm -f pes test_objects test_tree $(OBJS) test_objects.o test_tree.o
-	rm -rf .pes
+	$(CLEAN_CMD)
 
 test: test-unit test-integration
 

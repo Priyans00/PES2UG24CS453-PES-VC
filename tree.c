@@ -16,6 +16,10 @@
 #include <dirent.h>
 #include <sys/stat.h>
 
+#ifdef _WIN32
+#define lstat stat
+#endif
+
 // ─── Mode Constants ─────────────────────────────────────────────────────────
 
 #define MODE_FILE      0100644
