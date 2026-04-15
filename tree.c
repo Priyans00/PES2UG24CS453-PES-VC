@@ -59,6 +59,44 @@ static PathNode *node_get_or_create_child(PathNode *parent, const char *name, in
     return n;
 }
 
+static void node_free(PathNode *node) {
+    while (node) {
+        PathNode *next = node->next;
+        node_free(node->children);
+        free(node);
+        node = next;
+    }
+}
+
+static int write_dir_node(PathNode *dir, ObjectID *id_out) {
+    Tree t;
+    t.count = 0;
+
+    for (PathNode *n = dir->children; n; n = n->next) {
+        if (t.count >= MAX_TREE_ENTRIES) return -1;
+
+        TreeEntry *e = &t.entries[t.count++];
+        strncpy(e->name, n->name, sizeof(e->name) - 1);
+        e->name[sizeof(e->name) - 1] = '\0';
+
+        if (n->is_file) {
+            e->mode = n->mode;
+            e->hash = n->hash;
+        } else {
+            e->mode = MODE_DIR;
+            if (write_dir_node(n, &e->hash) != 0) return -1;
+        }
+    }
+
+    void *raw = NULL;
+    size_t raw_len = 0;
+    if (tree_serialize(&t, &raw, &raw_len) != 0) return -1;
+
+    int rc = object_write(OBJ_TREE, raw, raw_len, id_out);
+    free(raw);
+    return rc;
+}
+
 // ─── PROVIDED ───────────────────────────────────────────────────────────────
 
 // Determine the object mode for a filesystem path.
