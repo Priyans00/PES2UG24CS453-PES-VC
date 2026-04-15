@@ -210,6 +210,13 @@ int object_read(const ObjectID *id, ObjectType *type_out, void **data_out, size_
     }
     fclose(f);
 
+    ObjectID check;
+    compute_hash(buf, (size_t)flen, &check);
+    if (memcmp(check.hash, id->hash, HASH_SIZE) != 0) {
+        free(buf);
+        return -1;
+    }
+
     uint8_t *nul = memchr(buf, '\0', (size_t)flen);
     if (!nul) {
         free(buf);
