@@ -205,8 +205,44 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 //
 // Returns 0 on success, -1 on error.
 int tree_from_index(ObjectID *id_out) {
-    // TODO: Implement recursive tree building
-    // (See Lab Appendix for logical steps)
-    (void)id_out;
-    return -1;
+    Index index;
+    if (index_load(&index) != 0) return -1;
+
+    PathNode root = {0};
+
+    for (int i = 0; i < index.count; i++) {
+        const IndexEntry *ie = &index.entries[i];
+
+        char path_copy[sizeof(ie->path)];
+        strncpy(path_copy, ie->path, sizeof(path_copy) - 1);
+        path_copy[sizeof(path_copy) - 1] = '\0';
+
+        PathNode *cur = &root;
+        char *saveptr = NULL;
+        char *part = strtok_r(path_copy, "/", &saveptr);
+
+        while (part) {
+            char *next = strtok_r(NULL, "/", &saveptr);
+            int is_file = (next == NULL);
+
+            PathNode *child = node_get_or_create_child(cur, part, is_file);
+            if (!child) {
+                node_free(root.children);
+                return -1;
+            }
+
+            if (is_file) {
+                child->is_file = 1;
+                child->mode = ie->mode;
+                child->hash = ie->hash;
+            }
+
+            cur = child;
+            part = next;
+        }
+    }
+
+    int rc = write_dir_node(&root, id_out);
+    node_free(root.children);
+    return rc;
 }
