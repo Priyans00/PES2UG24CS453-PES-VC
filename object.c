@@ -189,7 +189,64 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
 // The caller is responsible for calling free(*data_out).
 // Returns 0 on success, -1 on error (file not found, corrupt, etc.).
 int object_read(const ObjectID *id, ObjectType *type_out, void **data_out, size_t *len_out) {
-    // TODO: Implement
-    (void)id; (void)type_out; (void)data_out; (void)len_out;
-    return -1;
+    char path[512];
+    object_path(id, path, sizeof(path));
+
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return -1; }
+    long flen = ftell(f);
+    if (flen < 0) { fclose(f); return -1; }
+    if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); return -1; }
+
+    uint8_t *buf = malloc((size_t)flen);
+    if (!buf) { fclose(f); return -1; }
+
+    if (fread(buf, 1, (size_t)flen, f) != (size_t)flen) {
+        free(buf);
+        fclose(f);
+        return -1;
+    }
+    fclose(f);
+
+    uint8_t *nul = memchr(buf, '\0', (size_t)flen);
+    if (!nul) {
+        free(buf);
+        return -1;
+    }
+
+    char type_str[16];
+    size_t payload_len = 0;
+    if (sscanf((char *)buf, "%15s %zu", type_str, &payload_len) != 2) {
+        free(buf);
+        return -1;
+    }
+
+    if (strcmp(type_str, "blob") == 0) *type_out = OBJ_BLOB;
+    else if (strcmp(type_str, "tree") == 0) *type_out = OBJ_TREE;
+    else if (strcmp(type_str, "commit") == 0) *type_out = OBJ_COMMIT;
+    else {
+        free(buf);
+        return -1;
+    }
+
+    size_t header_len = (size_t)(nul - buf) + 1;
+    if (header_len + payload_len != (size_t)flen) {
+        free(buf);
+        return -1;
+    }
+
+    void *out = malloc(payload_len);
+    if (!out) {
+        free(buf);
+        return -1;
+    }
+
+    if (payload_len > 0) memcpy(out, buf + header_len, payload_len);
+    *data_out = out;
+    *len_out = payload_len;
+
+    free(buf);
+    return 0;
 }
