@@ -76,8 +76,7 @@ static int write_dir_node(PathNode *dir, ObjectID *id_out) {
         if (t.count >= MAX_TREE_ENTRIES) return -1;
 
         TreeEntry *e = &t.entries[t.count++];
-        strncpy(e->name, n->name, sizeof(e->name) - 1);
-        e->name[sizeof(e->name) - 1] = '\0';
+        snprintf(e->name, sizeof(e->name), "%s", n->name);
 
         if (n->is_file) {
             e->mode = n->mode;
