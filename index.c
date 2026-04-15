@@ -229,6 +229,9 @@ int index_save(const Index *index) {
     }
 
     fclose(f);
+#ifdef _WIN32
+    remove(INDEX_FILE);
+#endif
     int rc = rename(tmp_path, INDEX_FILE);
     free(sorted);
     return rc;

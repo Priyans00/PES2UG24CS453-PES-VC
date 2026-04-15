@@ -180,7 +180,10 @@ int head_update(const ObjectID *new_commit) {
     fflush(f);
     fsync(fileno(f));
     fclose(f);
-    
+
+#ifdef _WIN32
+    remove(target_path);
+#endif
     return rename(tmp_path, target_path);
 }
 
