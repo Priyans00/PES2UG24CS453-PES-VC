@@ -24,6 +24,11 @@
 #include <unistd.h>
 #include <dirent.h>
 
+#ifdef _WIN32
+#include <io.h>
+#define fsync _commit
+#endif
+
 // Forward declaration from object.c
 int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out);
 
