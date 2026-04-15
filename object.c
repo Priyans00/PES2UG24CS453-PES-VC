@@ -18,6 +18,19 @@
 #include <unistd.h>
 #include <openssl/sha.h>
 
+#ifdef _WIN32
+#include <io.h>
+#define fsync _commit
+static int mkdir_mode(const char *path, int mode) {
+    (void)mode;
+    return mkdir(path);
+}
+#else
+static int mkdir_mode(const char *path, int mode) {
+    return mkdir(path, mode);
+}
+#endif
+
 // ─── PROVIDED ────────────────────────────────────────────────────────────────
 
 void hash_to_hex(const ObjectID *id, char *hex_out) {
@@ -123,7 +136,7 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
 
     char shard_dir[512];
     snprintf(shard_dir, sizeof(shard_dir), "%s/%.2s", OBJECTS_DIR, hex);
-    if (mkdir(shard_dir, 0755) != 0 && errno != EEXIST) {
+    if (mkdir_mode(shard_dir, 0755) != 0 && errno != EEXIST) {
         free(full);
         return -1;
     }
