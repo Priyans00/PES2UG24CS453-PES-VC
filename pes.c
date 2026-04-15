@@ -54,34 +54,49 @@ void cmd_add(int argc, char *argv[]) {
         return;
     }
 
-    Index index;
-    if (index_load(&index) != 0) {
+    Index *index = malloc(sizeof(Index));
+    if (!index) {
+        fprintf(stderr, "error: out of memory\n");
+        return;
+    }
+
+    if (index_load(index) != 0) {
+        free(index);
         fprintf(stderr, "error: failed to load index\n");
         return;
     }
 
     int ok = 1;
     for (int i = 2; i < argc; i++) {
-        if (index_add(&index, argv[i]) != 0) {
+        if (index_add(index, argv[i]) != 0) {
             fprintf(stderr, "error: failed to add '%s'\n", argv[i]);
             ok = 0;
         }
     }
 
-    if (ok && index_save(&index) == 0) {
+    if (ok && index_save(index) == 0) {
         printf("Added %d file(s) to index\n", argc - 2);
     } else if (ok) {
         fprintf(stderr, "error: failed to save index\n");
     }
+
+    free(index);
 }
 
 void cmd_status(void) {
-    Index index;
-    if (index_load(&index) != 0) {
+    Index *index = malloc(sizeof(Index));
+    if (!index) {
+        fprintf(stderr, "error: out of memory\n");
+        return;
+    }
+
+    if (index_load(index) != 0) {
+        free(index);
         fprintf(stderr, "error: failed to load index\n");
         return;
     }
-    index_status(&index);
+    index_status(index);
+    free(index);
 }
 
 void cmd_commit(int argc, char *argv[]) {

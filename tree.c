@@ -204,13 +204,17 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 //
 // Returns 0 on success, -1 on error.
 int tree_from_index(ObjectID *id_out) {
-    Index index;
-    if (index_load(&index) != 0) return -1;
+    Index *index = malloc(sizeof(Index));
+    if (!index) return -1;
+    if (index_load(index) != 0) {
+        free(index);
+        return -1;
+    }
 
     PathNode root = {0};
 
-    for (int i = 0; i < index.count; i++) {
-        const IndexEntry *ie = &index.entries[i];
+    for (int i = 0; i < index->count; i++) {
+        const IndexEntry *ie = &index->entries[i];
 
         char path_copy[sizeof(ie->path)];
         strncpy(path_copy, ie->path, sizeof(path_copy) - 1);
@@ -227,6 +231,7 @@ int tree_from_index(ObjectID *id_out) {
             PathNode *child = node_get_or_create_child(cur, part, is_file);
             if (!child) {
                 node_free(root.children);
+                free(index);
                 return -1;
             }
 
@@ -243,5 +248,6 @@ int tree_from_index(ObjectID *id_out) {
 
     int rc = write_dir_node(&root, id_out);
     node_free(root.children);
+    free(index);
     return rc;
 }
