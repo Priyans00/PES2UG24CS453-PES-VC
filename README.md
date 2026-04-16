@@ -639,3 +639,95 @@ The following questions cover filesystem concepts beyond the implementation scop
 - **Git Internals** (Pro Git book): https://git-scm.com/book/en/v2/Git-Internals-Plumbing-and-Porcelain
 - **Git from the inside out**: https://codewords.recurse.com/issues/two/git-from-the-inside-out
 - **The Git Parable**: https://tom.preston-werner.com/2009/05/19/the-git-parable.html
+
+---
+
+## Submission Evidence
+
+### Screenshots
+
+#### 1A - test_objects passing
+![1A](images/1A.png)
+
+#### 1B - object sharding layout
+![1B](images/1B.png)
+
+#### 2A - test_tree passing
+![2A](images/2A.png)
+
+#### 2B - raw tree object bytes
+![2B](images/2B.png)
+
+#### 3A - init add status flow
+![3A](images/3A.png)
+
+#### 3B - text index file
+![3B](images/3B.png)
+
+#### 4A - commit log output
+![4A](images/4A.png)
+
+#### 4B - object store growth
+![4B](images/4B.png)
+
+#### 4C - HEAD and main ref chain
+![4C](images/4C.png)
+
+#### Final - integration run
+![Final](images/5.png)
+
+### Phase 5 and 6 Written Answers
+
+#### Q5.1
+To implement `pes checkout <branch>`, I would update two pieces of state:
+1. In `.pes/`, update `HEAD` to `ref: refs/heads/<branch>` if checking out a branch name, or write a raw commit hash to `HEAD` for detached mode.
+2. Update working directory files to exactly match the target commit's root tree.
+
+The working directory update needs:
+1. Read target commit, then target tree recursively.
+2. Materialize all tracked files from blob objects.
+3. Remove tracked files/directories that exist in current checkout but not in target tree.
+4. Refresh `.pes/index` to match target tree metadata.
+
+This operation is complex because it must reconcile three states (current commit, index, working tree), handle file-vs-directory conflicts, preserve untracked files safely, and reject destructive overwrites when there are local modifications.
+
+#### Q5.2
+Dirty-check detection using index + object store:
+1. Read current HEAD commit tree and current index.
+2. For each tracked path in index, compare working file metadata (mtime/size) to index entry; if changed, re-hash file and compare with index hash.
+3. Compute diff between current branch tree and target branch tree.
+4. For each path that differs between branches, if working tree content for that path differs from index/HEAD, mark conflict.
+5. If any conflict path exists, abort checkout with a "local changes would be overwritten" error.
+
+So checkout only proceeds when every path that would be replaced is clean relative to staged/HEAD state.
+
+#### Q5.3
+In detached HEAD, `HEAD` points directly to a commit hash, not a branch ref. New commits still work, but no branch name advances. Those commits become hard to find later and can become unreachable after GC.
+
+Recovery options:
+1. Immediately create a branch at current detached commit (`refs/heads/<name>`).
+2. If detached state is already left, recover commit hash from reflog-like history (or saved terminal output), then create a branch pointing to that hash.
+
+#### Q6.1
+A safe GC algorithm is mark-and-sweep:
+1. Start roots from all branch refs in `.pes/refs/heads/*` and any additional protected refs.
+2. Traverse commit graph from each root: mark commit objects reachable.
+3. For each marked commit, mark its tree; recursively mark subtrees and blobs referenced by tree entries.
+4. After traversal, scan `.pes/objects/**` and delete objects not in the reachable set.
+
+Data structure: a hash set of object IDs (64-hex or 32-byte binary) for O(1) membership during mark/sweep.
+
+Estimate: with 100,000 commits and 50 branches, commit visits are typically close to unique commit count (about 100,000, not 5,000,000, due to shared history). Total object visits are commits + trees + blobs reachable from those commits. In realistic repos this may be several hundred thousand to a few million objects depending on file churn and tree fan-out.
+
+#### Q6.2
+Concurrent GC is dangerous because commit publication is multi-step:
+1. Writer creates new blob/tree/commit objects.
+2. Writer updates branch ref to point to new commit.
+
+Race example:
+1. GC starts reachability scan before branch ref is updated.
+2. New objects are not yet reachable from any ref, so GC classifies them unreachable.
+3. GC deletes those objects.
+4. Writer updates ref to a now-missing commit/tree/blob, corrupting history.
+
+Git avoids this with coordination and grace windows: object pruning is conservative, recent/unreferenced objects are retained for a safety period, reflogs keep extra roots, and maintenance avoids deleting objects that may be concurrently created but not yet referenced.
